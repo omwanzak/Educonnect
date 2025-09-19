@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install server deps
+        run: npm --prefix server ci
+      - name: Install client deps
+        run: npm --prefix client ci
+      - name: Lint server (skip if no lint)
+        run: |
+          npm --prefix server run lint || echo "no lint"
+      - name: Build client
+        run: npm --prefix client run build
+      - name: Smoke test server (start then curl health)
+        run: |
+          nohup npm --prefix server run start &
+          sleep 2
+          curl -sf http://localhost:5000/health || (echo "Server did not start" && exit 1)

@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Basic typography and layout adhering to school-friendly theme */
+:root {
+  color-scheme: light;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+}
+
+/* Utilities following PRD theme */
+.primary-button { @apply bg-blue-900 hover:bg-blue-800 text-white; }
+.secondary-button { @apply bg-white border border-blue-900 text-blue-900 hover:bg-blue-50; }
+.card { @apply bg-white rounded-lg shadow-sm border border-slate-200; }
+.input { @apply border-slate-300 focus:border-blue-500 focus:ring-blue-500; }
+.header { @apply bg-blue-900 text-white; }
+.sidebar { @apply bg-slate-50 border-r border-slate-200; }
