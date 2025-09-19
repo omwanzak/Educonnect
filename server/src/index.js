@@ -3,7 +3,7 @@ const cors = require('cors')
 const dotenv = require('dotenv')
 const http = require('http')
 
-const { getDb, seed } = require('./db')
+const { getDb } = require('./db')
 const { initAfricasTalking } = require('./africasTalking')
 
 dotenv.config()
@@ -18,7 +18,6 @@ app.get('/health', (req, res) => res.json({ ok: true }))
 
 // Database
 const db = getDb()
-seed(db).catch(console.error)
 
 // Africa's Talking
 const AT = initAfricasTalking()
@@ -34,7 +33,7 @@ app.use('/api', require('./routes/messages')(db, AT, broadcast))
 app.use('/api', require('./routes/ussd')(db, broadcast))
 app.use('/api', require('./routes/analytics')(db))
 
-const PORT = process.env.PORT || 5000
+const PORT = process.env.PORT || 5008
 server.listen(PORT, () => {
   console.log(`EduFam server listening on :${PORT}`)
 })

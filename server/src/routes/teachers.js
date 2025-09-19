@@ -19,7 +19,16 @@ module.exports = function(db) {
   router.get('/teachers/:id/parents', async (req, res) => {
     try {
       const { id } = req.params
-      const rows = await all(db, 'SELECT * FROM parents WHERE teacher_id = ? ORDER BY id DESC', [id])
+      const rows = await all(db, `
+        SELECT p.*, ml.status as last_message_status
+        FROM parents p
+        LEFT JOIN (
+          SELECT parent_id, status, ROW_NUMBER() OVER(PARTITION BY parent_id ORDER BY id DESC) as rn
+          FROM message_log
+        ) ml ON p.id = ml.parent_id AND ml.rn = 1
+        WHERE p.teacher_id = ? 
+        ORDER BY p.id DESC
+      `, [id])
       res.json(rows)
     } catch (e) {
       res.status(500).json({ error: e.message })

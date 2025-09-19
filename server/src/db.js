@@ -48,6 +48,16 @@ function getDb() {
       FOREIGN KEY (message_id) REFERENCES messages(id),
       FOREIGN KEY (parent_id) REFERENCES parents(id)
     );`)
+    db.run(`CREATE TABLE IF NOT EXISTS message_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message_id INTEGER,
+      parent_id INTEGER,
+      at_message_id TEXT,
+      status TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (message_id) REFERENCES messages(id),
+      FOREIGN KEY (parent_id) REFERENCES parents(id)
+    );`)
   })
   return db
 }
@@ -79,15 +89,4 @@ function get(db, sql, params = []) {
   })
 }
 
-async function seed(db) {
-  const existing = await get(db, 'SELECT id FROM teachers WHERE id=1')
-  if (!existing) {
-    await run(db, 'INSERT INTO teachers (name, phone, school_name) VALUES (?, ?, ?)', [
-      'Demo Teacher',
-      '+0000000000',
-      'Demo School'
-    ])
-  }
-}
-
-module.exports = { getDb, run, all, get, seed }
+module.exports = { getDb, run, all, get }
