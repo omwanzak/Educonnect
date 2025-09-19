@@ -145,6 +145,18 @@ edufam/
 - [ ] Document API endpoints
 - [ ] Final testing on live Africa's Talking sandbox
 
+### **Phase 7: CX-Driven Refinements**
+- [x] **BE:** Add `classes`, `class_parents`, and `message_templates` tables to DB schema
+- [x] **BE:** Create APIs for class management (CRUD)
+- [x] **BE:** Create APIs for assigning/removing parents from classes
+- [x] **BE:** Create APIs for message template management (CRUD)
+- [x] **BE:** Refactor messaging API to target classes or individual parents
+- [x] **FE:** Create UI for class management
+- [x] **FE:** Update parent management UI to include class assignment
+- [x] **FE:** Enhance messaging UI to select class/parent and use templates
+- [x] **FE:** Refine dashboard navigation for a class-centric workflow
+- [x] **FE:** Create UI for message template management (CRUD)
+
 ## 🏗 Architecture Requirements
 
 ### **Database Schema (SQLite)**

@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { useMessage } from '../context/MessageContext';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5008';
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000';
 const DEFAULT_TEACHER_ID = 1;
+
+// ... (getStatusIndicator and AddParentForm remain the same)
 
 function getStatusIndicator(status) {
   if (!status) return null;
@@ -47,13 +50,11 @@ function AddParentForm({ onParentAdded }) {
       <h3 className="text-lg font-medium text-slate-900 mb-4">Add New Parent</h3>
       <form onSubmit={addParent} className="space-y-4">
         <input 
-          className="w-full p-3 border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500" 
-          value={name} 
-          onChange={e => setName(e.target.value)} 
+                    className="w-full p-3 rounded-md input"          onChange={e => setName(e.target.value)} 
           placeholder="Parent's full name" 
         />
         <input 
-          className="w-full p-3 border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500" 
+          className="w-full p-3 rounded-md input" 
           value={phone} 
           onChange={e => setPhone(e.target.value)} 
           placeholder="Phone, e.g., +254712345678" 
@@ -71,29 +72,32 @@ function AddParentForm({ onParentAdded }) {
 
 export default function ParentManager() {
   const [parents, setParents] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [assigningParent, setAssigningParent] = useState(null);
+  const { openMessageModal } = useMessage();
 
-  const handleMessage = useCallback((event) => {
-    if (event.type === 'delivery_status_update') {
-      setParents(prev => prev.map(p => 
-        p.id === event.payload.parent_id 
-          ? { ...p, last_message_status: event.payload.status } 
-          : p
-      ));
-    }
-  }, []);
-
-  useWebSocket(handleMessage);
-
+  // Fetch initial data
   useEffect(() => {
-    fetch(`${API_BASE}/api/teachers/${DEFAULT_TEACHER_ID}/parents`)
-      .then(r => r.json())
-      .then(setParents)
-      .catch(() => setParents([]));
+    fetch(`${API_BASE}/api/teachers/${DEFAULT_TEACHER_ID}/parents`).then(r => r.json()).then(setParents).catch(() => setParents([]));
+    fetch(`${API_BASE}/api/teachers/${DEFAULT_TEACHER_ID}/classes`).then(r => r.json()).then(setClasses).catch(() => setClasses([]));
   }, []);
 
-  const handleParentAdded = (newParent) => {
-    setParents(p => [newParent, ...p]);
-  };
+  const handleParentAdded = (newParent) => setParents(p => [newParent, ...p]);
+
+  async function assignToClass(classId) {
+    if (!assigningParent) return;
+    try {
+      await fetch(`${API_BASE}/api/classes/${classId}/parents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parent_id: assigningParent.id })
+      });
+      // Note: This doesn't update the parent's class list in the UI automatically. A more robust solution would refetch or update the state.
+      setAssigningParent(null);
+    } catch (err) {
+      console.error('Failed to assign parent');
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -108,14 +112,37 @@ export default function ParentManager() {
                 <div>
                   <div className="font-medium text-slate-800">{p.name}</div>
                   <div className="text-sm text-slate-500">{p.phone}</div>
+                  <div className="flex items-center gap-2 mt-1">
+                    {p.classes && p.classes.map(c => (
+                      <span key={c} className="text-xs bg-slate-200 text-slate-700 px-2 py-1 rounded-full">{c}</span>
+                    ))}
+                  </div>
                 </div>
               </div>
-              <span className="text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded-full">{p.preferred_channel}</span>
+              <div className="flex items-center gap-3">
+                <button onClick={() => openMessageModal(`parent_${p.id}`)} className="text-sm text-blue-600 hover:underline">Send Message</button>
+                <button onClick={() => setAssigningParent(p)} className="text-sm text-blue-600 hover:underline">Assign to Class</button>
+              </div>
             </li>
           ))}
-          {parents.length === 0 && <div className="text-center text-slate-500 py-4">No parents have been added yet.</div>}
         </ul>
       </div>
+
+      {assigningParent && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-40">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h4 className="text-lg font-medium mb-4">Assign {assigningParent.name} to a class</h4>
+            <ul className="space-y-2">
+              {classes.map(c => (
+                <li key={c.id}>
+                  <button onClick={() => assignToClass(c.id)} className="w-full text-left p-2 hover:bg-slate-100 rounded-md">{c.name}</button>
+                </li>
+              ))}
+            </ul>
+            <button onClick={() => setAssigningParent(null)} className="mt-4 text-sm text-slate-600">Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,44 +5,55 @@ module.exports = function(db, AT, broadcast) {
   const router = express.Router()
 
   router.post('/messages/send', async (req, res) => {
-    const { teacher_id, content } = req.body
-    if (!teacher_id || !content) return res.status(400).json({ error: 'teacher_id and content required' })
+    const { teacher_id, content, class_id, parent_id } = req.body;
+    if (!teacher_id || !content || (!class_id && !parent_id)) {
+      return res.status(400).json({ error: 'teacher_id, content, and class_id or parent_id required' });
+    }
 
     try {
-      const { id: message_id } = await run(db, 'INSERT INTO messages (teacher_id, content, message_type) VALUES (?, ?, ?)', [teacher_id, content, 'sms'])
+      const { id: message_id } = await run(db, 'INSERT INTO messages (teacher_id, content, message_type) VALUES (?, ?, ?)', [teacher_id, content, 'sms']);
 
-      const parents = await all(db, 'SELECT id, phone FROM parents WHERE teacher_id = ?', [teacher_id])
-      if (parents.length === 0) {
-        return res.status(202).json({ message_id, queued: true, recipients: 0, warning: 'No parents found for this teacher.' })
+      let parents = [];
+      if (class_id) {
+        parents = await all(db, `
+          SELECT p.id, p.phone FROM parents p
+          JOIN class_parents cp ON p.id = cp.parent_id
+          WHERE cp.class_id = ?
+        `, [class_id]);
+      } else if (parent_id) {
+        parents = await all(db, 'SELECT id, phone FROM parents WHERE id = ?', [parent_id]);
       }
 
-      const numbers = parents.map(p => p.phone)
-      let at_response = null
-      if (AT) {
+      if (parents.length === 0) {
+        return res.status(404).json({ error: 'No parents found for the given target.' });
+      }
+
+      const numbers = parents.map(p => p.phone);
+      let at_response = null;
+      if (AT && numbers.length > 0) {
         try {
-          at_response = await AT.SMS.send({ to: numbers, message: content })
+          at_response = await AT.SMS.send({ to: numbers, message: content });
         } catch (e) {
-          console.warn('[AfricaTalking] send failed:', e.message)
-          // Still proceed to log messages, but with a failed status
+          console.warn('[AfricaTalking] send failed:', e.message);
         }
       }
 
       for (const parent of parents) {
-        const recipient_report = at_response?.SMSMessageData?.Recipients.find(r => r.number === parent.phone)
-        const at_message_id = recipient_report?.messageId || null
-        const status = recipient_report?.status || 'Failed'
+        const recipient_report = at_response?.SMSMessageData?.Recipients.find(r => r.number === parent.phone);
+        const at_message_id = recipient_report?.messageId || null;
+        const status = recipient_report?.status || 'Failed';
         await run(db, 'INSERT INTO message_log (message_id, parent_id, at_message_id, status) VALUES (?, ?, ?, ?)', [
           message_id, parent.id, at_message_id, status
-        ])
+        ]);
       }
 
-      broadcast({ type: 'message_sent', payload: { message_id, teacher_id, count: numbers.length } })
-      res.status(202).json({ message_id, queued: true, recipients: numbers.length })
+      broadcast({ type: 'message_sent', payload: { message_id, teacher_id, count: numbers.length } });
+      res.status(202).json({ message_id, queued: true, recipients: numbers.length });
     } catch (e) {
-      console.error('[DB Error] Failed to log message send:', e)
-      res.status(500).json({ error: 'Failed to process message request.' })
+      console.error('[DB Error] Failed to process message request:', e);
+      res.status(500).json({ error: 'Failed to process message request.' });
     }
-  })
+  });
 
   router.post('/messages/webhook', async (req, res) => {
     try {
@@ -75,6 +86,51 @@ module.exports = function(db, AT, broadcast) {
       res.status(500).json({ error: e.message })
     }
   })
+
+  // Get all messages sent by a teacher
+  router.get('/teachers/:teacher_id/messages', async (req, res) => {
+    const { teacher_id } = req.params;
+    
+    try {
+      const messages = await all(db, `
+        SELECT m.id, m.content, m.sent_at, m.message_type,
+               COUNT(ml.id) as recipient_count,
+               SUM(CASE WHEN ml.status = 'Success' THEN 1 ELSE 0 END) as success_count
+        FROM messages m
+        LEFT JOIN message_log ml ON m.id = ml.message_id
+        WHERE m.teacher_id = ?
+        GROUP BY m.id
+        ORDER BY m.sent_at DESC
+      `, [teacher_id]);
+      
+      res.json(messages);
+    } catch (e) {
+      console.error('[DB Error] Failed to fetch messages:', e);
+      res.status(500).json({ error: 'Failed to fetch messages' });
+    }
+  });
+
+  // Get messages for a specific parent
+  router.get('/parents/:parent_id/messages', async (req, res) => {
+    const { parent_id } = req.params;
+    
+    try {
+      const messages = await all(db, `
+        SELECT m.id, m.content, m.sent_at, m.message_type,
+               ml.status as delivery_status,
+               ml.at_message_id
+        FROM messages m
+        JOIN message_log ml ON m.id = ml.message_id
+        WHERE ml.parent_id = ?
+        ORDER BY m.sent_at DESC
+      `, [parent_id]);
+      
+      res.json(messages);
+    } catch (e) {
+      console.error('[DB Error] Failed to fetch parent messages:', e);
+      res.status(500).json({ error: 'Failed to fetch parent messages' });
+    }
+  });
 
   // Africa's Talking Delivery Report webhook
   router.post('/messages/delivery-report', async (req, res) => {

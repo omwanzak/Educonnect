@@ -20,16 +20,27 @@ module.exports = function(db) {
     try {
       const { id } = req.params
       const rows = await all(db, `
-        SELECT p.*, ml.status as last_message_status
+        SELECT 
+          p.*, 
+          ml.status as last_message_status,
+          GROUP_CONCAT(c.name) as classes
         FROM parents p
         LEFT JOIN (
           SELECT parent_id, status, ROW_NUMBER() OVER(PARTITION BY parent_id ORDER BY id DESC) as rn
           FROM message_log
         ) ml ON p.id = ml.parent_id AND ml.rn = 1
+        LEFT JOIN class_parents cp ON p.id = cp.parent_id
+        LEFT JOIN classes c ON cp.class_id = c.id
         WHERE p.teacher_id = ? 
+        GROUP BY p.id
         ORDER BY p.id DESC
       `, [id])
-      res.json(rows)
+      // The GROUP_CONCAT will result in a comma-separated string. Let's split it into an array.
+      const parents = rows.map(p => ({
+        ...p,
+        classes: p.classes ? p.classes.split(',') : []
+      }));
+      res.json(parents)
     } catch (e) {
       res.status(500).json({ error: e.message })
     }

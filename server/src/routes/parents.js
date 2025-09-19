@@ -18,5 +18,16 @@ module.exports = function(db) {
     }
   })
 
+  router.get('/parents/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const parent = await get(db, 'SELECT * FROM parents WHERE id = ?', [id]);
+      if (!parent) return res.status(404).json({ error: 'Parent not found' });
+      res.json(parent);
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   return router
 }

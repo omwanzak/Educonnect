@@ -58,6 +58,28 @@ function getDb() {
       FOREIGN KEY (message_id) REFERENCES messages(id),
       FOREIGN KEY (parent_id) REFERENCES parents(id)
     );`)
+    db.run(`CREATE TABLE IF NOT EXISTS classes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      teacher_id INTEGER,
+      name TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (teacher_id) REFERENCES teachers(id)
+    );`)
+    db.run(`CREATE TABLE IF NOT EXISTS class_parents (
+      class_id INTEGER,
+      parent_id INTEGER,
+      PRIMARY KEY (class_id, parent_id),
+      FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE,
+      FOREIGN KEY (parent_id) REFERENCES parents(id) ON DELETE CASCADE
+    );`)
+    db.run(`CREATE TABLE IF NOT EXISTS message_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      teacher_id INTEGER,
+      name TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (teacher_id) REFERENCES teachers(id)
+    );`)
   })
   return db
 }

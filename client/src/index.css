@@ -19,6 +19,6 @@ body {
 .primary-button { @apply bg-blue-900 hover:bg-blue-800 text-white; }
 .secondary-button { @apply bg-white border border-blue-900 text-blue-900 hover:bg-blue-50; }
 .card { @apply bg-white rounded-lg shadow-sm border border-slate-200; }
-.input { @apply border-slate-300 focus:border-blue-500 focus:ring-blue-500; }
+.input { @apply border border-slate-300 focus:border-blue-500 focus:ring-blue-500; }
 .header { @apply bg-blue-900 text-white; }
 .sidebar { @apply bg-slate-50 border-r border-slate-200; }
