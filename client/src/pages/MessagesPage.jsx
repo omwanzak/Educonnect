@@ -79,6 +79,9 @@ export default function MessagesPage() {
                     Message
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Type
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                     Recipients
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -96,9 +99,15 @@ export default function MessagesPage() {
                       <div className="text-sm text-slate-900 font-medium">
                         {message.content}
                       </div>
-                      <div className="text-xs text-slate-500">
-                        {message.message_type}
-                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
+                        message.message_type === 'voice' 
+                          ? 'bg-purple-100 text-purple-800'
+                          : 'bg-blue-100 text-blue-800'
+                      }`}>
+                        {message.message_type?.toUpperCase() || 'SMS'}
+                      </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-slate-900">

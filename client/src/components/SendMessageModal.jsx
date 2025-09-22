@@ -12,6 +12,7 @@ export default function SendMessageModal({ onClose }) {
   const [parents, setParents] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [target, setTarget] = useState('all');
+  const [messageType, setMessageType] = useState('sms');
 
   useEffect(() => {
     if (isModalOpen) {
@@ -36,14 +37,16 @@ export default function SendMessageModal({ onClose }) {
       return setStatus('Please select a valid recipient.');
     }
 
+    const endpoint = messageType === 'voice' ? '/api/messages/send-voice' : '/api/messages/send';
+
     try {
-      const res = await fetch(`${API_BASE}/api/messages/send`, {
+      const res = await fetch(`${API_BASE}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error('Send failed');
-      setStatus('Message sent successfully!');
+      setStatus(`${messageType === 'voice' ? 'Voice' : 'Message'} sent successfully!`);
       setTimeout(() => onClose(), 1000);
     } catch {
       setStatus('Error sending message');
@@ -63,7 +66,7 @@ export default function SendMessageModal({ onClose }) {
         </div>
         <form onSubmit={sendMessage} className="space-y-4">
           {/* ... (form content from SendMessageForm) ... */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Recipient</label>
             <select value={target} onChange={e => setTarget(e.target.value)} className="w-full p-2 rounded-md input">
@@ -83,6 +86,17 @@ export default function SendMessageModal({ onClose }) {
               {templates.map(t => <option key={t.id} value={t.content}>{t.name}</option>)}
             </select>
           </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Message Type</label>
+            <select 
+              value={messageType} 
+              onChange={e => setMessageType(e.target.value)} 
+              className="w-full p-2 rounded-md input"
+            >
+              <option value="sms">SMS Text Message</option>
+              <option value="voice">Voice Call</option>
+            </select>
+          </div>
         </div>
         <textarea
           value={message}
@@ -92,7 +106,9 @@ export default function SendMessageModal({ onClose }) {
           placeholder="Type your message..."
         />
         <div className="flex items-center justify-between">
-          <button type="submit" className="primary-button font-medium py-2 px-4 rounded-md">Send Message</button>
+          <button type="submit" className="primary-button font-medium py-2 px-4 rounded-md">
+            {messageType === 'voice' ? 'Make Voice Call' : 'Send Message'}
+          </button>
           {status && <div className="text-sm text-slate-600">{status}</div>}
         </div>
         </form>

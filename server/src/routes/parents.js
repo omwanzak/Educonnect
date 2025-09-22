@@ -29,5 +29,27 @@ module.exports = function(db) {
     }
   });
 
+  router.put('/parents/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { name, phone, language_preference, preferred_channel } = req.body;
+      
+      if (!name || !phone) {
+        return res.status(400).json({ error: 'name and phone are required' });
+      }
+
+      await run(db, `
+        UPDATE parents 
+        SET name = ?, phone = ?, language_preference = ?, preferred_channel = ?
+        WHERE id = ?
+      `, [name, phone, language_preference || 'en', preferred_channel || 'sms', id]);
+
+      const updatedParent = await get(db, 'SELECT * FROM parents WHERE id = ?', [id]);
+      res.json(updatedParent);
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   return router
 }

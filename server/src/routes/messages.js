@@ -29,6 +29,7 @@ module.exports = function(db, AT, broadcast) {
       }
 
       const numbers = parents.map(p => p.phone);
+      console.log({numbers});
       let at_response = null;
       if (AT && numbers.length > 0) {
         try {
@@ -52,6 +53,63 @@ module.exports = function(db, AT, broadcast) {
     } catch (e) {
       console.error('[DB Error] Failed to process message request:', e);
       res.status(500).json({ error: 'Failed to process message request.' });
+    }
+  });
+
+  // Send voice message
+  router.post('/messages/send-voice', async (req, res) => {
+    const { teacher_id, content, class_id, parent_id } = req.body;
+    if (!teacher_id || !content || (!class_id && !parent_id)) {
+      return res.status(400).json({ error: 'teacher_id, content, and class_id or parent_id required' });
+    }
+
+    try {
+      const { id: message_id } = await run(db, 'INSERT INTO messages (teacher_id, content, message_type) VALUES (?, ?, ?)', [teacher_id, content, 'voice']);
+
+      let parents = [];
+      if (class_id) {
+        parents = await all(db, `
+          SELECT p.id, p.phone FROM parents p
+          JOIN class_parents cp ON p.id = cp.parent_id
+          WHERE cp.class_id = ?
+        `, [class_id]);
+      } else if (parent_id) {
+        parents = await all(db, 'SELECT id, phone FROM parents WHERE id = ?', [parent_id]);
+      }
+
+      if (parents.length === 0) {
+        return res.status(404).json({ error: 'No parents found for the given target.' });
+      }
+
+      const numbers = parents.map(p => p.phone);
+      let voice_response = null;
+      console.log({numbers});
+      
+      if (AT && numbers.length > 0) {
+        try {
+          // Convert text to speech using Africa's Talking Voice API
+          voice_response = await AT.VOICE.call({
+            callFrom: '+254712105173', // Use a virtual number or your Africa's Talking voice number
+            callTo: numbers,
+            text: content
+          });
+          console.log('[AfricaTalking] Voice call initiated:', voice_response);
+        } catch (e) {
+          console.warn('[AfricaTalking] Voice call failed:', e);
+        }
+      }
+
+      for (const parent of parents) {
+        await run(db, 'INSERT INTO message_log (message_id, parent_id, status) VALUES (?, ?, ?)', [
+          message_id, parent.id, voice_response ? 'Queued' : 'Failed'
+        ]);
+      }
+
+      broadcast({ type: 'message_sent', payload: { message_id, teacher_id, count: numbers.length, message_type: 'voice' } });
+      res.status(202).json({ message_id, queued: true, recipients: numbers.length, message_type: 'voice' });
+    } catch (e) {
+      console.error('[DB Error] Failed to process voice message request:', e);
+      res.status(500).json({ error: 'Failed to process voice message request.' });
     }
   });
 
