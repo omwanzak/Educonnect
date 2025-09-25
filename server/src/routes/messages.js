@@ -5,44 +5,99 @@ module.exports = function(db, AT, broadcast) {
   const router = express.Router()
 
   router.post('/messages/send', async (req, res) => {
-    const { teacher_id, content, class_id, parent_id } = req.body;
-    if (!teacher_id || !content || (!class_id && !parent_id)) {
-      return res.status(400).json({ error: 'teacher_id, content, and class_id or parent_id required' });
+    const { teacher_id, content, class_id, parent_id, parent_ids, send_to_all } = req.body;
+    
+    if (!teacher_id || !content) {
+      return res.status(400).json({ error: 'teacher_id and content are required' });
     }
 
     try {
       const { id: message_id } = await run(db, 'INSERT INTO messages (teacher_id, content, message_type) VALUES (?, ?, ?)', [teacher_id, content, 'sms']);
 
       let parents = [];
-      if (class_id) {
+      let targetDescription = '';
+      
+      // Handle different targeting options
+      if (send_to_all) {
+        // Send to all parents for this teacher
+        parents = await all(db, 'SELECT id, phone, name FROM parents WHERE teacher_id = ?', [teacher_id]);
+        targetDescription = 'All Parents';
+      } else if (parent_ids && Array.isArray(parent_ids)) {
+        // Send to specific list of parent IDs
+        const placeholders = parent_ids.map(() => '?').join(',');
+        parents = await all(db, `SELECT id, phone, name FROM parents WHERE id IN (${placeholders})`, parent_ids);
+        targetDescription = `${parent_ids.length} Selected Parents`;
+      } else if (class_id) {
+        // Send to specific class - Enhanced with class name
+        const classInfo = await get(db, 'SELECT name FROM classes WHERE id = ?', [class_id]);
         parents = await all(db, `
-          SELECT p.id, p.phone FROM parents p
+          SELECT p.id, p.phone, p.name FROM parents p
           JOIN class_parents cp ON p.id = cp.parent_id
           WHERE cp.class_id = ?
         `, [class_id]);
+        targetDescription = `Class ${classInfo?.name || class_id} (${parents.length} parents)`;
       } else if (parent_id) {
-        parents = await all(db, 'SELECT id, phone FROM parents WHERE id = ?', [parent_id]);
+        // Send to single parent
+        parents = await all(db, 'SELECT id, phone, name FROM parents WHERE id = ?', [parent_id]);
+        targetDescription = parents.length > 0 ? `Parent ${parents[0].name}` : 'Unknown Parent';
+      } else {
+        return res.status(400).json({ error: 'Must specify recipients: class_id, parent_id, parent_ids, or send_to_all' });
       }
 
+      console.log(`[SMS] Sending message to ${targetDescription}: "${content.substring(0, 50)}..."`);
+      console.log(`[SMS] Target: ${parents.length} recipients`);
+
       if (parents.length === 0) {
-        return res.status(404).json({ error: 'No parents found for the given target.' });
+        return res.status(404).json({ error: 'No parents found for the specified recipients.' });
       }
 
       const numbers = parents.map(p => p.phone);
-      console.log({numbers});
+      console.log(`[SMS] Sending to ${numbers.length} recipients:`, numbers);
+      
       let at_response = null;
       if (AT && numbers.length > 0) {
         try {
-          at_response = await AT.SMS.send({ to: numbers, message: content });
+          // Send live SMS via Africa's Talking
+          const smsOptions = {
+            to: numbers,
+            message: content,
+            from: process.env.SMS_FROM || 'EduFam' // Use custom sender ID if available
+          };
+          
+          console.log('[SMS] Sending via Africa\'s Talking Live API...');
+          at_response = await AT.SMS.send(smsOptions);
+          console.log('[SMS] Response:', at_response);
+          
         } catch (e) {
-          console.warn('[AfricaTalking] send failed:', e.message);
+          console.error('[AfricaTalking] SMS send failed:', e.message);
+          // Still log the attempt even if it fails
         }
+      } else {
+        console.warn('[SMS] Africa\'s Talking not initialized or no recipients');
       }
 
+      // Log message status for each parent
       for (const parent of parents) {
-        const recipient_report = at_response?.SMSMessageData?.Recipients.find(r => r.number === parent.phone);
-        const at_message_id = recipient_report?.messageId || null;
-        const status = recipient_report?.status || 'Failed';
+        let at_message_id = null;
+        let status = 'Failed';
+        
+        if (at_response?.SMSMessageData?.Recipients) {
+          const recipient_report = at_response.SMSMessageData.Recipients.find(r => r.number === parent.phone);
+          if (recipient_report) {
+            at_message_id = recipient_report.messageId;
+            status = recipient_report.status;
+            
+            // Africa's Talking status mapping
+            if (status === 'Success') {
+              status = 'Sent';
+            } else if (status === 'Pending') {
+              status = 'Queued';
+            }
+            
+            console.log(`[SMS] Parent ${parent.phone}: ${status} (ID: ${at_message_id})`);
+          }
+        }
+        
         await run(db, 'INSERT INTO message_log (message_id, parent_id, at_message_id, status) VALUES (?, ?, ?, ?)', [
           message_id, parent.id, at_message_id, status
         ]);
@@ -95,7 +150,7 @@ module.exports = function(db, AT, broadcast) {
           });
           console.log('[AfricaTalking] Voice call initiated:', voice_response);
         } catch (e) {
-          console.warn('[AfricaTalking] Voice call failed:', e);
+          console.warn('[AfricaTalking] Voice call failed:', e.message);
         }
       }
 
@@ -187,6 +242,102 @@ module.exports = function(db, AT, broadcast) {
     } catch (e) {
       console.error('[DB Error] Failed to fetch parent messages:', e);
       res.status(500).json({ error: 'Failed to fetch parent messages' });
+    }
+  });
+
+  // Test SMS endpoint for live verification
+  router.post('/messages/test-sms', async (req, res) => {
+    const { phone, message } = req.body;
+    
+    if (!phone || !message) {
+      return res.status(400).json({ error: 'phone and message required' });
+    }
+
+    try {
+      if (!AT) {
+        return res.status(503).json({ 
+          error: 'Africa\'s Talking not initialized',
+          details: 'Check your AT_API_KEY and AT_USERNAME environment variables'
+        });
+      }
+
+      console.log(`[Test SMS] Sending to ${phone}: "${message}"`);
+      
+      const smsOptions = {
+        to: [phone],
+        message: `[EduFam Test] ${message}`,
+        from: process.env.SMS_FROM || 'EduFam'
+      };
+
+      const response = await AT.SMS.send(smsOptions);
+      console.log('[Test SMS] Response:', response);
+
+      res.json({
+        success: true,
+        message: 'Test SMS sent successfully',
+        response: response,
+        environment: process.env.AT_USERNAME === 'sandbox' ? 'sandbox' : 'live'
+      });
+
+    } catch (e) {
+      console.error('[Test SMS] Error:', e);
+      res.status(500).json({
+        error: 'Failed to send test SMS',
+        details: e.message
+      });
+    }
+  });
+
+  // Get recipient count preview for messaging targets
+  router.post('/messages/recipient-preview', async (req, res) => {
+    const { teacher_id, class_id, parent_id, parent_ids, send_to_all } = req.body;
+    
+    if (!teacher_id) {
+      return res.status(400).json({ error: 'teacher_id is required' });
+    }
+
+    try {
+      let recipientCount = 0;
+      let targetDescription = '';
+      let estimatedCost = 0;
+      const smsRate = 0.5; // KSh per SMS
+
+      if (send_to_all) {
+        const result = await get(db, 'SELECT COUNT(*) as count FROM parents WHERE teacher_id = ?', [teacher_id]);
+        recipientCount = result.count;
+        targetDescription = 'All Parents';
+      } else if (parent_ids && Array.isArray(parent_ids)) {
+        recipientCount = parent_ids.length;
+        targetDescription = `${parent_ids.length} Selected Parents`;
+      } else if (class_id) {
+        const classInfo = await get(db, 'SELECT name FROM classes WHERE id = ?', [class_id]);
+        const result = await get(db, `
+          SELECT COUNT(*) as count FROM parents p
+          JOIN class_parents cp ON p.id = cp.parent_id
+          WHERE cp.class_id = ?
+        `, [class_id]);
+        recipientCount = result.count;
+        targetDescription = `Class ${classInfo?.name || class_id}`;
+      } else if (parent_id) {
+        recipientCount = 1;
+        const parent = await get(db, 'SELECT name FROM parents WHERE id = ?', [parent_id]);
+        targetDescription = parent?.name || 'Selected Parent';
+      }
+
+      estimatedCost = recipientCount * smsRate;
+
+      res.json({
+        recipientCount,
+        targetDescription,
+        estimatedCost: parseFloat(estimatedCost.toFixed(2)),
+        costBreakdown: {
+          smsRate,
+          totalCost: parseFloat(estimatedCost.toFixed(2))
+        }
+      });
+    } catch (e) {
+      console.error('[Recipient Preview Error]', e);
+      res.status(500).json({ error: e.message });
     }
   });
 
