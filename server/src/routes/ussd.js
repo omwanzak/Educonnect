@@ -13,11 +13,18 @@ module.exports = function(db, broadcast) {
     const parent = await get(db, 'SELECT * FROM parents WHERE phone = ?', [phoneNumber])
     if (!parent) return res.send('END You are not registered on EduFam.')
 
-    const last_log = await get(db, 'SELECT message_id FROM message_log WHERE parent_id = ? ORDER BY id DESC LIMIT 1', [parent.id])
+    // Get the latest successfully sent message for this parent
+    const last_log = await get(db, `
+      SELECT ml.message_id, m.content 
+      FROM message_log ml 
+      JOIN messages m ON ml.message_id = m.id 
+      WHERE ml.parent_id = ? AND ml.status = 'Sent'
+      ORDER BY ml.id DESC LIMIT 1
+    `, [parent.id])
+    
     if (!last_log) return res.send('END No messages found for you.')
 
-    const message = await get(db, 'SELECT content FROM messages WHERE id = ?', [last_log.message_id])
-    const short_content = message.content.substring(0, 20)
+    const short_content = last_log.content.substring(0, 30)
 
     let response_text = ''
 

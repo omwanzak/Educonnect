@@ -7,6 +7,7 @@ import ParentsPage from './pages/ParentsPage';
 import ClassesPage from './pages/ClassesPage';
 import TemplatesPage from './pages/TemplatesPage';
 import MessagesPage from './pages/MessagesPage';
+import EnhancedUSSDSimulator from './components/EnhancedUSSDSimulator';
 
 export default function App() {
   return (
@@ -18,6 +19,7 @@ export default function App() {
           <Route path="classes" element={<ClassesPage />} />
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="messages" element={<MessagesPage />} />
+          <Route path="ussd" element={<EnhancedUSSDSimulator />} />
         </Route>
       </Routes>
     </MessageProvider>

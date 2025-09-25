@@ -31,7 +31,7 @@ export default function SendMessageModal({ onClose }) {
 
   const fetchTemplates = async () => {
     try {
-      const response = await fetch(`${API_BASE}/api/templates`);
+      const response = await fetch(`${API_BASE}/api/teachers/${DEFAULT_TEACHER_ID}/templates`);
       if (response.ok) {
         const data = await response.json();
         setTemplates(data);
@@ -46,13 +46,13 @@ export default function SendMessageModal({ onClose }) {
       const response = await fetch(`${API_BASE}/api/teachers/${DEFAULT_TEACHER_ID}/parents-by-class`);
       if (response.ok) {
         const data = await response.json();
-        console.log('Parents by class data:', data); // Debug log
+        console.log('Parents by class data:', data);
         setParentsByClass(data.classes || []);
         
         // Flatten all parents for the total count
-        const allParents = data.classes.reduce((acc, classGroup) => {
-          return acc.concat(classGroup.parents);
-        }, []);
+        const allParents = data.classes ? data.classes.reduce((acc, classGroup) => {
+          return acc.concat(classGroup.parents || []);
+        }, []) : [];
         setParents(allParents);
       }
     } catch (error) {
@@ -108,6 +108,7 @@ export default function SendMessageModal({ onClose }) {
       return setStatus('Please select a valid recipient.');
     }
 
+    console.log('Sending message with payload:', payload);
     const endpoint = messageType === 'voice' ? '/api/messages/send-voice' : '/api/messages/send';
 
     try {
@@ -117,14 +118,26 @@ export default function SendMessageModal({ onClose }) {
         body: JSON.stringify(payload)
       });
       
-      if (!res.ok) throw new Error('Send failed');
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error || 'Send failed');
+      }
       
       const result = await res.json();
-      setStatus(`${messageType === 'voice' ? 'Voice call' : 'Message'} sent to ${result.sent_count} recipient(s)!`);
+      console.log('Send result:', result);
+      
+      const recipientCount = result.sent_count || result.recipients || 1;
+      const targetInfo = result.target_description || `${recipientCount} recipient(s)`;
+      
+      setStatus(`${messageType === 'voice' ? 'Voice call' : 'Message'} sent to ${targetInfo}!`);
+      
+      // Clear form and close modal
+      setMessage('');
+      setTarget('');
       setTimeout(() => onClose(), 1500);
     } catch (error) {
       console.error('Send error:', error);
-      setStatus('Error sending message');
+      setStatus(`Error: ${error.message}`);
     } finally {
       setTimeout(() => setStatus(''), 3000);
     }
@@ -148,7 +161,6 @@ export default function SendMessageModal({ onClose }) {
                 value={target} 
                 onChange={e => setTarget(e.target.value)} 
                 className="w-full p-2 rounded-md border border-slate-300 focus:ring-2 focus:ring-blue-500"
-                required
               >
                 <option value="">Select recipient...</option>
                 <option value="all">📢 All Parents ({parents.length} parents)</option>
@@ -156,9 +168,9 @@ export default function SendMessageModal({ onClose }) {
                 {parentsByClass.map(classGroup => (
                   <optgroup key={classGroup.id} label={`📚 ${classGroup.name}`}>
                     <option value={`class_all_${classGroup.id}`}>
-                      📱 All Parents in {classGroup.name} ({classGroup.parents.length} parents)
+                      📱 All Parents in {classGroup.name} ({classGroup.parents ? classGroup.parents.length : 0} parents)
                     </option>
-                    {classGroup.parents.map(parent => (
+                    {classGroup.parents && classGroup.parents.map(parent => (
                       <option key={parent.id} value={`parent_${parent.id}`}>
                         👤 {parent.name} ({parent.phone})
                       </option>

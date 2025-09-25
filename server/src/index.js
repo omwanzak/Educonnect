@@ -31,9 +31,11 @@ app.use('/api', require('./routes/teachers')(db))
 app.use('/api', require('./routes/parents')(db))
 app.use('/api', require('./routes/messages')(db, AT, broadcast))
 app.use('/api', require('./routes/ussd')(db, broadcast))
+app.use('/api', require('./routes/ussd-school')(db, broadcast))
 app.use('/api', require('./routes/analytics')(db))
 app.use('/api', require('./routes/classes')(db))
 app.use('/api', require('./routes/templates')(db))
+app.use('/api', require('./routes/test')(db))
 
 const PORT = process.env.PORT || 5008
 server.listen(PORT, () => {
