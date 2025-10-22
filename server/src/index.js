@@ -13,6 +13,22 @@ app.use(cors({ origin: true, credentials: true }))
 app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 
+// Root route
+app.get('/', (req, res) => {
+  res.json({
+    name: 'EduFam API',
+    version: '1.0.0',
+    status: 'running',
+    endpoints: {
+      health: '/health',
+      ussd: '/api/ussd/school-services',
+      messages: '/api/messages',
+      parents: '/api/parents',
+      classes: '/api/classes'
+    }
+  })
+})
+
 // Health
 app.get('/health', (req, res) => res.json({ ok: true }))
 
