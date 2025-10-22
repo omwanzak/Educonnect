@@ -9,7 +9,6 @@ const navItems = [
   { path: '/classes', label: 'Classes' },
   { path: '/templates', label: 'Templates' },
   { path: '/messages', label: 'Messages' },
-  { path: '/ussd', label: 'USSD Simulator' },
 ];
 
 function Sidebar({ isOpen, setIsOpen }) {
